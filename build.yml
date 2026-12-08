@@ -1,0 +1,70 @@
+name: Build ISO
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build LiteDesk Mini
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Fix line endings and make scripts executable
+        run: |
+          sed -i 's/\r$//' build.sh install.sh setup-apps.sh packages.list
+          chmod +x build.sh install.sh setup-apps.sh
+
+      - name: Check script syntax
+        run: |
+          bash -n build.sh
+          sh -n install.sh
+          sh -n setup-apps.sh
+          shellcheck --severity=error build.sh install.sh setup-apps.sh
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso isolinux cpio qemu-system-x86
+
+      - name: Build the ISO
+        run: sudo ./build.sh
+
+      - name: Upload the ISO
+        uses: actions/upload-artifact@v7
+        with:
+          name: litedesk-mini-iso
+          path: |
+            output/*.iso
+            output/*.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      # Runs after the upload, so you still get the ISO if the test fails.
+      - name: Boot test on an emulated Pentium III with 256 MB RAM
+        run: |
+          timeout 600 qemu-system-i386 -cpu pentium3 -m 256 \
+            -display none -monitor none -serial stdio -no-reboot \
+            -kernel work/iso/boot/vmlinuz -initrd work/iso/boot/core.gz \
+            -append "console=ttyS0 norestore desktop=jwm noicons litedesk=smoketest" \
+            | tee boot-test.log || true
+          grep -q 'LITEDESK-TEST programs: ok' boot-test.log
+          grep -q 'LITEDESK-TEST desktop: running' boot-test.log \
+            || echo "::warning::The desktop did not start in the boot test"
+          grep -q 'LITEDESK-TEST theme: applied' boot-test.log \
+            || echo "::warning::The Windows style taskbar was not applied in the boot test"

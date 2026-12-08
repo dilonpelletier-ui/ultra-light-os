@@ -1,0 +1,15 @@
+# Tiny Core add-ons to include. Their dependencies are fetched automatically.
+# Tiny Core already provides the display server, settings tools and editor.
+
+# Desktop: taskbar and Start menu
+jwm.tcz
+aterm.tcz
+
+# File manager and a very small web browser (no JavaScript)
+fluff.tcz
+dillo.tcz
+
+# Used by the installer
+parted.tcz
+e2fsprogs.tcz
+syslinux.tcz
